@@ -284,18 +284,16 @@ if (carouselSlides.length > 0 && carouselIndicatorsContainer) {
 // EmailJS Configuration
 // ===========================
 
-// Initialize EmailJS with your public key
-// IMPORTANT: Replace 'YOUR_PUBLIC_KEY' with your actual EmailJS public key
-// Get it from: https://dashboard.emailjs.com/admin/account
-const EMAILJS_PUBLIC_KEY = 'tB3W_IO_tAM6wSXw-';
+// EmailJS browser configuration. The public key is expected to be public;
+// never put a private key or Gmail credentials in this file.
+const EMAILJS_PUBLIC_KEY = 'OFzqLxvkYSJxNdSwN';
 const EMAILJS_SERVICE_ID = 'service_42we7vj';
 const EMAILJS_TEMPLATE_ID = 'template_kgkgtf8';
 
-// Initialize EmailJS
-if (typeof emailjs !== 'undefined') {
-    (function() {
-        emailjs.init(EMAILJS_PUBLIC_KEY);
-    })();
+// Initialize EmailJS when the CDN library is available.
+const emailJsReady = typeof emailjs !== 'undefined';
+if (emailJsReady) {
+    emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
 }
 
 // ===========================
@@ -321,6 +319,11 @@ if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
+        if (typeof emailjs === 'undefined') {
+            alert('Booking could not be sent because the email service did not load. Please try again, or email directly to casperigram@gmail.com.');
+            return;
+        }
+
         // Show loading state
         const submitButton = bookingForm.querySelector('button[type="submit"]');
         const originalButtonText = submitButton.textContent;
@@ -335,6 +338,13 @@ if (bookingForm) {
             formData.forEach((value, key) => {
                 bookingData[key] = value;
             });
+
+            // Validate values used by the message formatting below.
+            const requiredFields = ['name', 'email', 'phone', 'pronouns', 'contact_method', 'city', 'date_length', 'preferred_datetime', 'location_preference'];
+            const missingField = requiredFields.find((field) => !bookingData[field]);
+            if (missingField) {
+                throw new Error(`Missing required booking field: ${missingField}`);
+            }
 
             // Format the email parameters
             const emailParams = {
@@ -396,9 +406,11 @@ Submitted: ${new Date().toLocaleString('en-US')}
                 emailParams
             );
 
-            if (response.status === 200) {
+            if (response && response.status >= 200 && response.status < 300) {
                 alert('✅ Thank you for your booking request!\n\nYour information has been received. You will receive a response within 24 hours via your preferred contact method.');
                 bookingForm.reset();
+            } else {
+                throw new Error(`Unexpected EmailJS response: ${response ? response.status : 'empty response'}`);
             }
 
         } catch (error) {
@@ -407,8 +419,12 @@ Submitted: ${new Date().toLocaleString('en-US')}
             // User-friendly error messages
             let errorMessage = '❌ Booking Submission Failed\n\n';
             
-            if (error.text && error.text.includes('Invalid')) {
-                errorMessage += 'EmailJS configuration error. Please contact the site administrator.\n\n';
+            const detail = String(error.text || error.message || '');
+            if (/invalid grant|reconnect your gmail/i.test(detail)) {
+                errorMessage += 'The connected Gmail account needs to be reconnected in the EmailJS dashboard. Please try again after the site owner reconnects it.\n\n';
+                errorMessage += 'If this is urgent, email your booking to casperigram@gmail.com';
+            } else if (/invalid|public key|service|template/i.test(detail)) {
+                errorMessage += 'Email service configuration error. Please contact the site administrator.\n\n';
                 errorMessage += 'Alternative: Email your booking to casperigram@gmail.com';
             } else if (!navigator.onLine) {
                 errorMessage += 'No internet connection detected.\n\n';
